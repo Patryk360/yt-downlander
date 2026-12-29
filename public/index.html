@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yt-downlander</title>
+<meta name="description" content="Pobieranie filmów i muzyki z YouTube.">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="container">
+    <h1>yt-downlander</h1>
+    <p class="subtitle">Pobierz film lub muzykę z YouTube.</p>
+    <form id="urlForm" class="card">
+        <label for="urlInput">Link do filmu</label>
+        <div class="row">
+            <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=..." required>
+            <button id="checkButton" type="submit">Sprawdź</button>
+        </div>
+        <p id="errorText" class="error" hidden></p>
+    </form>
+    <section id="infoCard" class="card" hidden>
+        <div class="info">
+            <img id="thumbnail" alt="">
+            <div>
+                <h2 id="videoTitle"></h2>
+                <p id="videoMeta" class="muted"></p>
+            </div>
+        </div>
+        <div class="row">
+            <label class="field">Typ
+                <select id="typeSelect">
+                    <option value="video">Wideo MP4</option>
+                    <option value="audio">Muzyka MP3</option>
+                </select>
+            </label>
+            <label class="field" id="qualityField">Jakość
+                <select id="qualitySelect"></select>
+            </label>
+        </div>
+        <button id="downloadButton" type="button">Pobierz</button>
+    </section>
+    <section id="jobCard" class="card" hidden>
+        <h2 id="jobTitle"></h2>
+        <p id="jobStatus" class="muted"></p>
+        <div class="progress"><div id="progressBar"></div></div>
+        <a id="fileLink" class="button" hidden>Pobierz plik</a>
+        <p id="jobError" class="error" hidden></p>
+    </section>
+</main>
+<script src="/panel.js"></script>
+</body>
+</html>

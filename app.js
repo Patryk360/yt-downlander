@@ -1,79 +1,215 @@
-const path = require("path");
-const ytdl = require("@distube/ytdl-core");
-const { spawn } = require("child_process");
-const ffmpeg = require("ffmpeg-static");
+"use strict";
+
 const fs = require("fs");
-const videoURL = fs.readFileSync(path.resolve(__dirname, 'link.txt'), 'utf8');
+const path = require("path");
+const crypto = require("crypto");
+const { spawn } = require("child_process");
+const express = require("express");
+const ffmpegPath = require("ffmpeg-static");
 
-const start = async () => {
-    if (!fs.existsSync("cache")) {
-        fs.mkdirSync("cache");
+const app = express();
+const port = process.env.PORT || 3000;
+const downloadsDir = path.join(__dirname, "downloads");
+const ytDlpCommand = process.env.YTDLP_PATH || "yt-dlp";
+const maxDurationSeconds = parseInt(process.env.MAX_DURATION_SECONDS || "7200", 10);
+const jobTtlMs = 30 * 60 * 1000;
+const maxActiveJobs = 2;
+const allowedHosts = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be"]);
+
+const jobs = new Map();
+let activeJobs = 0;
+
+fs.mkdirSync(downloadsDir, { recursive: true });
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, "public")));
+
+const sanitizeFileName = (name) => {
+    const cleaned = String(name || "video").replace(/[<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+    return cleaned || "video";
+};
+
+const isValidYoutubeUrl = (value) => {
+    try {
+        const parsed = new URL(value);
+        return (parsed.protocol === "https:" || parsed.protocol === "http:") && allowedHosts.has(parsed.hostname);
+    } catch {
+        return false;
     }
+};
 
-    const video = ytdl(videoURL, { quality: "highestvideo" });
-    const audio = ytdl(videoURL, { quality: "highestaudio" });
-
-    let title = "test";
-    let downlanded = 0;
-    let totalSize = 0;
-
-    video.on('info', (info, format) => {
-        title = info.videoDetails.title;
-        totalSize += parseInt(format.contentLength);
+const runYtDlp = (args) => new Promise((resolve, reject) => {
+    const processHandle = spawn(ytDlpCommand, args);
+    let stdout = "";
+    let stderr = "";
+    processHandle.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+    processHandle.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+    processHandle.on("error", reject);
+    processHandle.on("close", (code) => {
+        if (code === 0) resolve(stdout);
+        else reject(new Error(stderr.trim().split("\n").pop() || "yt-dlp error"));
     });
+});
 
-    video.on("data", (chunk) => {
-        downlanded += chunk.length;
-        const percent = (downlanded / totalSize) * 100;
-        console.log(percent.toFixed(2)+ " %");
+const fetchInfo = async (url) => {
+    const raw = await runYtDlp(["--no-playlist", "--no-warnings", "-J", url]);
+    const info = JSON.parse(raw);
+    const heights = [...new Set((info.formats || []).filter((format) => format.vcodec && format.vcodec !== "none" && format.height).map((format) => format.height))].sort((a, b) => b - a);
+    const thumbnails = info.thumbnails || [];
+    return {
+        title: info.title || "video",
+        duration: info.duration || 0,
+        uploader: info.uploader || "",
+        thumbnail: thumbnails.length ? thumbnails[thumbnails.length - 1].url : (info.thumbnail || ""),
+        qualities: heights
+    };
+};
+
+const publicJob = (job) => ({
+    id: job.id,
+    status: job.status,
+    progress: Math.round(job.progress * 10) / 10,
+    title: job.title,
+    type: job.type,
+    quality: job.quality,
+    fileName: job.fileName || null,
+    error: job.error || null
+});
+
+const startNextJobs = () => {
+    for (const job of jobs.values()) {
+        if (activeJobs >= maxActiveJobs) return;
+        if (job.status === "queued") runJob(job);
+    }
+};
+
+const runJob = (job) => {
+    activeJobs += 1;
+    job.status = "downloading";
+    const jobDir = path.join(downloadsDir, job.id);
+    fs.mkdirSync(jobDir, { recursive: true });
+    const args = ["--no-playlist", "--no-warnings", "--newline", "--ffmpeg-location", path.dirname(ffmpegPath), "-o", path.join(jobDir, "file.%(ext)s")];
+    if (job.type === "audio") {
+        args.push("-x", "--audio-format", "mp3", "--audio-quality", "0");
+    } else if (job.quality === "best") {
+        args.push("-f", "bv*+ba/b", "--merge-output-format", "mp4");
+    } else {
+        const height = parseInt(job.quality, 10);
+        args.push("-f", `bv*[height<=${height}]+ba/b[height<=${height}]/b`, "--merge-output-format", "mp4");
+    }
+    args.push(job.url);
+    const processHandle = spawn(ytDlpCommand, args);
+    job.processHandle = processHandle;
+    const handleLine = (line) => {
+        const percentMatch = line.match(/(\d+(?:\.\d+)?)%/);
+        if (percentMatch) job.progress = parseFloat(percentMatch[1]);
+        if (line.includes("[ExtractAudio]") || line.includes("[Merger]") || line.includes("[VideoConvertor]")) job.status = "processing";
+    };
+    let buffer = "";
+    processHandle.stdout.on("data", (chunk) => {
+        buffer += chunk.toString();
+        const lines = buffer.split("\n");
+        buffer = lines.pop();
+        lines.forEach(handleLine);
     });
-
-    audio.on('info', (info, format) => {
-        if (format.contentLength) totalSize += parseInt(format.contentLength);
+    let stderrTail = "";
+    processHandle.stderr.on("data", (chunk) => { stderrTail = (stderrTail + chunk.toString()).slice(-2000); });
+    processHandle.on("error", (error) => {
+        job.status = "error";
+        job.error = error.message;
+        activeJobs -= 1;
+        startNextJobs();
     });
-
-    audio.on("data", (chunk) => {
-        downlanded += chunk.length;
-    });
-
-    video.pipe(fs.createWriteStream("cache/video.cache"));
-    audio.pipe(fs.createWriteStream("cache/audio.cache"));
-
-    video.on('end', () => {
-        const ffmpegCommand = [
-            '-i', 'cache/video.cache',
-            '-i', 'cache/audio.cache',
-            '-c:v', 'copy',
-            '-c:a', 'aac',
-            '-strict', 'experimental',
-            `${title}.mp4`
-        ];
-
-        const ffmpegProcess = spawn(ffmpeg, ffmpegCommand);
-
-        ffmpegProcess.stderr.on('data', (data) => {
-            const str = data.toString();
-            const match = str.match(/time=(\d\d:\d\d:\d\d.\d\d)/);
-            if (match) {
-                const currentTime = match[1];
-                console.log(`Przetwarzanie: ${currentTime}`);
-            }
-        });
-
-        ffmpegProcess.on('close', (code) => {
-            if (code === 0) {
-                console.log('Operacja ffmpeg zakończona pomyślnie!');
-                fs.rm("cache", { recursive: true }, (err) => {
-                    if (err) {
-                        console.error(err.message);
-                        return;
-                    }
-                    console.log("Pliki cache usunięte!");
-                });
+    processHandle.on("close", (code) => {
+        activeJobs -= 1;
+        if (job.status === "error") return;
+        if (code === 0) {
+            const files = fs.readdirSync(jobDir).filter((name) => name.startsWith("file."));
+            if (files.length) {
+                const extension = path.extname(files[0]);
+                job.fileName = `${sanitizeFileName(job.title)}${extension}`;
+                job.filePath = path.join(jobDir, files[0]);
+                job.progress = 100;
+                job.status = "done";
             } else {
-                console.error(`Błąd podczas operacji ffmpeg. Kod błędu: ${code}`);
+                job.status = "error";
+                job.error = "Nie znaleziono pobranego pliku.";
             }
-        });
+        } else {
+            job.status = "error";
+            job.error = stderrTail.trim().split("\n").filter(Boolean).pop() || "Pobieranie nie powiodło się.";
+        }
+        startNextJobs();
     });
-}
-start();
+};
+
+app.post("/api/ytdownloader/info", async (req, res) => {
+    const url = String((req.body || {}).url || "").trim();
+    if (!isValidYoutubeUrl(url)) return res.status(400).json({ error: "Podaj poprawny link z YouTube." });
+    try {
+        const info = await fetchInfo(url);
+        res.json(info);
+    } catch (error) {
+        res.status(502).json({ error: "Nie udało się pobrać informacji o filmie." });
+    }
+});
+
+app.post("/api/ytdownloader", async (req, res) => {
+    const body = req.body || {};
+    const url = String(body.url || "").trim();
+    const type = body.type === "audio" ? "audio" : "video";
+    const quality = type === "audio" ? "best" : String(body.quality || "best");
+    if (!isValidYoutubeUrl(url)) return res.status(400).json({ error: "Podaj poprawny link z YouTube." });
+    if (quality !== "best" && !/^\d{3,4}$/.test(quality)) return res.status(400).json({ error: "Nieprawidłowa jakość." });
+    try {
+        const info = await fetchInfo(url);
+        if (info.duration > maxDurationSeconds) return res.status(400).json({ error: "Film jest za długi. Limit to 2 godziny." });
+        const job = {
+            id: crypto.randomUUID(),
+            url,
+            type,
+            quality,
+            title: info.title,
+            status: "queued",
+            progress: 0,
+            createdAt: Date.now()
+        };
+        jobs.set(job.id, job);
+        startNextJobs();
+        res.status(201).json(publicJob(job));
+    } catch (error) {
+        res.status(502).json({ error: "Nie udało się pobrać informacji o filmie." });
+    }
+});
+
+app.get("/api/ytdownloader/:id", (req, res) => {
+    const job = jobs.get(req.params.id);
+    if (!job) return res.status(404).json({ error: "Nie znaleziono zadania." });
+    res.json(publicJob(job));
+});
+
+app.get("/api/ytdownloader/:id/download", (req, res) => {
+    const job = jobs.get(req.params.id);
+    if (!job) return res.status(404).json({ error: "Nie znaleziono zadania." });
+    if (job.status !== "done" || !job.filePath) return res.status(409).json({ error: "Plik nie jest jeszcze gotowy." });
+    res.download(job.filePath, job.fileName);
+});
+
+app.get(["/", "/ytdownloader"], (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+setInterval(() => {
+    const now = Date.now();
+    for (const job of jobs.values()) {
+        if (now - job.createdAt > jobTtlMs) {
+            if (job.processHandle) job.processHandle.kill();
+            fs.rm(path.join(downloadsDir, job.id), { recursive: true, force: true }, () => {});
+            jobs.delete(job.id);
+        }
+    }
+}, 5 * 60 * 1000).unref();
+
+app.listen(port, () => {
+    console.log(`yt-downlander listening on port ${port}`);
+});
