@@ -9,6 +9,16 @@ Wklejasz link albo szukasz filmu po nazwie, wybierasz wideo MP4 (jakość najlep
 - Node.js 18 lub nowszy
 - yt-dlp: https://github.com/yt-dlp/yt-dlp — wystarczy `pip install yt-dlp` (aplikacja sama znajdzie go też jako moduł Pythona, nawet gdy folder Scripts nie jest w PATH), `winget install yt-dlp.yt-dlp` albo gotowy plik wykonywalny w PATH. Po instalacji uruchom aplikację ponownie.
 
+## Cookies (serwer / IP z blokadą bota)
+
+Z adresów IP centrów danych YouTube przy części filmów żąda potwierdzenia, że nie jesteś botem. Pomaga plik cookies zalogowanego konta YouTube:
+
+1. Zaloguj się na YouTube w przeglądarce (najlepiej osobne, zapasowe konto Google).
+2. Rozszerzeniem „Get cookies.txt LOCALLY” wyeksportuj cookies dla youtube.com do pliku `cookies.txt`.
+3. Wgraj plik do katalogu aplikacji na serwerze jako `cookies.txt` (jest w .gitignore, nie trafia do repo) i zrestartuj aplikację.
+
+Aplikacja sama wykrywa plik przy każdym zadaniu, więc po podmianie cookies nie trzeba nic zmieniać w kodzie. Ścieżkę da się nadpisać zmienną `YTDLP_COOKIES_PATH`. Cookies wygasają co jakiś czas — jak pobieranie znów zacznie zwracać błąd bota, wyeksportuj świeży plik. W health (`GET /api/ytdownloader/health`) pole `cookies` pokazuje, czy plik jest wgrany.
+
 ## Uruchomienie
 
 ```bash

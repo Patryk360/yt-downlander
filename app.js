@@ -19,6 +19,8 @@ const ytDlpCandidates = process.env.YTDLP_PATH
         { command: "py", args: ["-m", "yt_dlp"] }
     ];
 let ytDlpRuntimePromise = null;
+const cookiesPath = process.env.YTDLP_COOKIES_PATH || path.join(__dirname, "cookies.txt");
+const cookiesArgs = () => (fs.existsSync(cookiesPath) ? ["--cookies", cookiesPath] : []);
 const maxDurationSeconds = parseInt(process.env.MAX_DURATION_SECONDS || "7200", 10);
 const jobTtlMs = 30 * 60 * 1000;
 const maxActiveJobs = 2;
@@ -96,7 +98,7 @@ const describeError = (error) => {
 };
 
 const fetchInfo = async (url) => {
-    const raw = await runYtDlp(["--no-playlist", "--no-warnings", "-J", url]);
+    const raw = await runYtDlp(["--no-playlist", "--no-warnings", ...cookiesArgs(), "-J", url]);
     const info = JSON.parse(raw);
     const heights = [...new Set((info.formats || []).filter((format) => format.vcodec && format.vcodec !== "none" && format.height).map((format) => format.height))].sort((a, b) => b - a);
     const thumbnails = info.thumbnails || [];
@@ -132,7 +134,7 @@ const runJob = async (job) => {
     job.status = "downloading";
     const jobDir = path.join(downloadsDir, job.id);
     fs.mkdirSync(jobDir, { recursive: true });
-    const args = ["--no-playlist", "--no-warnings", "--newline", "--ffmpeg-location", path.dirname(ffmpegPath), "-o", path.join(jobDir, "file.%(ext)s")];
+    const args = ["--no-playlist", "--no-warnings", ...cookiesArgs(), "--newline", "--ffmpeg-location", path.dirname(ffmpegPath), "-o", path.join(jobDir, "file.%(ext)s")];
     if (job.type === "audio") {
         args.push("-x", "--audio-format", "mp3", "--audio-quality", "0");
     } else if (job.quality === "best") {
@@ -212,7 +214,7 @@ app.post("/api/ytdownloader/search", async (req, res) => {
     const query = String((req.body && req.body.query) || "").trim().slice(0, 100);
     if (!query) return res.status(400).json({ error: "Podaj, czego szukasz." });
     try {
-        const raw = await runYtDlp(["--no-playlist", "--no-warnings", "--flat-playlist", "-J", `ytsearch10:${query}`]);
+        const raw = await runYtDlp(["--no-playlist", "--no-warnings", ...cookiesArgs(), "--flat-playlist", "-J", `ytsearch10:${query}`]);
         const data = JSON.parse(raw);
         const results = (data.entries || []).filter((entry) => entry && entry.id).slice(0, 10).map((entry) => ({
             id: entry.id,
@@ -233,7 +235,7 @@ app.post("/api/ytdownloader/search", async (req, res) => {
 app.get("/api/ytdownloader/health", async (req, res) => {
     try {
         const { runtime, version } = await resolveYtDlp();
-        res.json({ ok: true, ytDlp: version, command: [runtime.command, ...runtime.args].join(" ") });
+        res.json({ ok: true, ytDlp: version, command: [runtime.command, ...runtime.args].join(" "), cookies: fs.existsSync(cookiesPath) });
     } catch (error) {
         res.status(503).json({ ok: false, error: describeError(error) });
     }
@@ -300,6 +302,7 @@ app.listen(port, async () => {
     try {
         const { runtime, version } = await resolveYtDlp();
         console.log(`yt-dlp ${version} (${[runtime.command, ...runtime.args].join(" ")})`);
+        if (fs.existsSync(cookiesPath)) console.log(`cookies: ${cookiesPath}`);
     } catch (error) {
         console.error(describeError(error));
     }
