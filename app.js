@@ -87,9 +87,11 @@ const runYtDlp = async (args) => {
     });
 };
 
+const errorDetail = (error) => String((error && error.message) || "").replace(/^ERROR:\s*/, "").trim().slice(0, 200);
+
 const describeError = (error) => {
     if (error && error.code === "ENOENT") return "Brak yt-dlp. Zainstaluj yt-dlp, np. poleceniem pip install yt-dlp, a potem uruchom aplikację ponownie.";
-    const detail = String((error && error.message) || "").replace(/^ERROR:\s*/, "").trim().slice(0, 200);
+    const detail = errorDetail(error);
     return detail ? `Nie udało się pobrać informacji o filmie: ${detail}` : "Nie udało się pobrać informacji o filmie.";
 };
 
@@ -203,6 +205,28 @@ app.post("/api/ytdownloader/info", async (req, res) => {
         res.json(info);
     } catch (error) {
         res.status(502).json({ error: describeError(error) });
+    }
+});
+
+app.post("/api/ytdownloader/search", async (req, res) => {
+    const query = String((req.body && req.body.query) || "").trim().slice(0, 100);
+    if (!query) return res.status(400).json({ error: "Podaj, czego szukasz." });
+    try {
+        const raw = await runYtDlp(["--no-playlist", "--no-warnings", "--flat-playlist", "-J", `ytsearch10:${query}`]);
+        const data = JSON.parse(raw);
+        const results = (data.entries || []).filter((entry) => entry && entry.id).slice(0, 10).map((entry) => ({
+            id: entry.id,
+            title: entry.title || "video",
+            duration: entry.duration || 0,
+            uploader: entry.uploader || entry.channel || "",
+            url: `https://www.youtube.com/watch?v=${entry.id}`,
+            thumbnail: `https://i.ytimg.com/vi/${entry.id}/mqdefault.jpg`
+        }));
+        res.json({ results });
+    } catch (error) {
+        if (error && error.code === "ENOENT") return res.status(502).json({ error: describeError(error) });
+        const detail = errorDetail(error);
+        res.status(502).json({ error: detail ? `Nie udało się wyszukać: ${detail}` : "Nie udało się wyszukać." });
     }
 });
 

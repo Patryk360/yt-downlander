@@ -4,6 +4,11 @@ const urlForm = document.getElementById("urlForm");
 const urlInput = document.getElementById("urlInput");
 const checkButton = document.getElementById("checkButton");
 const errorText = document.getElementById("errorText");
+const searchForm = document.getElementById("searchForm");
+const searchInput = document.getElementById("searchInput");
+const searchButton = document.getElementById("searchButton");
+const searchError = document.getElementById("searchError");
+const searchResults = document.getElementById("searchResults");
 const infoCard = document.getElementById("infoCard");
 const thumbnail = document.getElementById("thumbnail");
 const videoTitle = document.getElementById("videoTitle");
@@ -54,8 +59,11 @@ const postJson = async (path, body) => {
     return data;
 };
 
-urlForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
+const syncQualityVisibility = () => {
+    qualityField.hidden = typeSelect.value === "audio";
+};
+
+const checkUrl = async () => {
     showError("");
     infoCard.hidden = true;
     jobCard.hidden = true;
@@ -78,17 +86,68 @@ urlForm.addEventListener("submit", async (event) => {
             option.textContent = `${height}p`;
             qualitySelect.appendChild(option);
         });
+        syncQualityVisibility();
         infoCard.hidden = false;
+        infoCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } catch (error) {
         showError(error.message);
     } finally {
         checkButton.disabled = false;
         checkButton.textContent = "Sprawdź";
     }
+};
+
+urlForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await checkUrl();
 });
 
-typeSelect.addEventListener("change", () => {
-    qualityField.hidden = typeSelect.value === "audio";
+typeSelect.addEventListener("change", syncQualityVisibility);
+
+searchForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    searchError.hidden = true;
+    searchResults.innerHTML = "";
+    searchButton.disabled = true;
+    searchButton.textContent = "Szukanie...";
+    try {
+        const data = await postJson("/api/ytdownloader/search", { query: searchInput.value.trim() });
+        if (!data.results.length) {
+            searchError.textContent = "Nic nie znaleziono.";
+            searchError.hidden = false;
+        }
+        data.results.forEach((result) => {
+            const item = document.createElement("button");
+            item.type = "button";
+            item.className = "result";
+            const image = document.createElement("img");
+            image.src = result.thumbnail;
+            image.alt = "";
+            const texts = document.createElement("span");
+            const title = document.createElement("span");
+            title.className = "resultTitle";
+            title.textContent = result.title;
+            const meta = document.createElement("span");
+            meta.className = "muted";
+            meta.textContent = [result.uploader, formatDuration(result.duration)].filter(Boolean).join(" • ");
+            texts.appendChild(title);
+            texts.appendChild(document.createElement("br"));
+            texts.appendChild(meta);
+            item.appendChild(image);
+            item.appendChild(texts);
+            item.addEventListener("click", async () => {
+                urlInput.value = result.url;
+                await checkUrl();
+            });
+            searchResults.appendChild(item);
+        });
+    } catch (error) {
+        searchError.textContent = error.message;
+        searchError.hidden = false;
+    } finally {
+        searchButton.disabled = false;
+        searchButton.textContent = "Szukaj";
+    }
 });
 
 const pollJob = async (id) => {

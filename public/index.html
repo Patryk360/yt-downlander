@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>yt-downlander</title>
+<title>YouTube Downloader</title>
 <meta name="description" content="Pobieranie filmów i muzyki z YouTube.">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <main class="container">
-    <h1>yt-downlander</h1>
+    <h1>YouTube Downloader</h1>
     <p class="subtitle">Pobierz film lub muzykę z YouTube.</p>
     <form id="urlForm" class="card">
         <label for="urlInput">Link do filmu</label>
@@ -18,6 +18,15 @@
             <button id="checkButton" type="submit">Sprawdź</button>
         </div>
         <p id="errorText" class="error" hidden></p>
+    </form>
+    <form id="searchForm" class="card">
+        <label for="searchInput">Szukaj po nazwie</label>
+        <div class="row">
+            <input id="searchInput" type="text" placeholder="np. Coldplay Paradise" maxlength="100">
+            <button id="searchButton" type="submit">Szukaj</button>
+        </div>
+        <p id="searchError" class="error" hidden></p>
+        <div id="searchResults"></div>
     </form>
     <section id="infoCard" class="card" hidden>
         <div class="info">
