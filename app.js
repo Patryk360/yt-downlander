@@ -51,6 +51,12 @@ const runYtDlp = (args) => new Promise((resolve, reject) => {
     });
 });
 
+const describeError = (error) => {
+    if (error && error.code === "ENOENT") return "Brak yt-dlp. Zainstaluj yt-dlp i upewnij się, że jest dostępny w PATH, a potem uruchom aplikację ponownie.";
+    const detail = String((error && error.message) || "").replace(/^ERROR:\s*/, "").trim().slice(0, 200);
+    return detail ? `Nie udało się pobrać informacji o filmie: ${detail}` : "Nie udało się pobrać informacji o filmie.";
+};
+
 const fetchInfo = async (url) => {
     const raw = await runYtDlp(["--no-playlist", "--no-warnings", "-J", url]);
     const info = JSON.parse(raw);
@@ -116,7 +122,7 @@ const runJob = (job) => {
     processHandle.stderr.on("data", (chunk) => { stderrTail = (stderrTail + chunk.toString()).slice(-2000); });
     processHandle.on("error", (error) => {
         job.status = "error";
-        job.error = error.message;
+        job.error = describeError(error);
         activeJobs -= 1;
         startNextJobs();
     });
@@ -150,7 +156,16 @@ app.post("/api/ytdownloader/info", async (req, res) => {
         const info = await fetchInfo(url);
         res.json(info);
     } catch (error) {
-        res.status(502).json({ error: "Nie udało się pobrać informacji o filmie." });
+        res.status(502).json({ error: describeError(error) });
+    }
+});
+
+app.get("/api/ytdownloader/health", async (req, res) => {
+    try {
+        const version = await runYtDlp(["--version"]);
+        res.json({ ok: true, ytDlp: version.trim() });
+    } catch (error) {
+        res.status(503).json({ ok: false, error: describeError(error) });
     }
 });
 
@@ -178,7 +193,7 @@ app.post("/api/ytdownloader", async (req, res) => {
         startNextJobs();
         res.status(201).json(publicJob(job));
     } catch (error) {
-        res.status(502).json({ error: "Nie udało się pobrać informacji o filmie." });
+        res.status(502).json({ error: describeError(error) });
     }
 });
 
@@ -210,6 +225,12 @@ setInterval(() => {
     }
 }, 5 * 60 * 1000).unref();
 
-app.listen(port, () => {
+app.listen(port, async () => {
     console.log(`yt-downlander listening on port ${port}`);
+    try {
+        const version = await runYtDlp(["--version"]);
+        console.log(`yt-dlp ${version.trim()}`);
+    } catch (error) {
+        console.error(describeError(error));
+    }
 });
