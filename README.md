@@ -7,7 +7,7 @@ Wklejasz link, wybierasz wideo MP4 (jakość najlepsza albo konkretna rozdzielcz
 ## Wymagania
 
 - Node.js 18 lub nowszy
-- yt-dlp w PATH: https://github.com/yt-dlp/yt-dlp — na Windows najprościej `winget install yt-dlp.yt-dlp`, na Linux `pip install yt-dlp` albo gotowy plik wykonywalny. Po instalacji uruchom aplikację ponownie.
+- yt-dlp: https://github.com/yt-dlp/yt-dlp — wystarczy `pip install yt-dlp` (aplikacja sama znajdzie go też jako moduł Pythona, nawet gdy folder Scripts nie jest w PATH), `winget install yt-dlp.yt-dlp` albo gotowy plik wykonywalny w PATH. Po instalacji uruchom aplikację ponownie.
 
 ## Uruchomienie
 

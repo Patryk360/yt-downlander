@@ -10,7 +10,15 @@ const ffmpegPath = require("ffmpeg-static");
 const app = express();
 const port = process.env.PORT || 3000;
 const downloadsDir = path.join(__dirname, "downloads");
-const ytDlpCommand = process.env.YTDLP_PATH || "yt-dlp";
+const ytDlpCandidates = process.env.YTDLP_PATH
+    ? [{ command: process.env.YTDLP_PATH, args: [] }]
+    : [
+        { command: "yt-dlp", args: [] },
+        { command: "python", args: ["-m", "yt_dlp"] },
+        { command: "python3", args: ["-m", "yt_dlp"] },
+        { command: "py", args: ["-m", "yt_dlp"] }
+    ];
+let ytDlpRuntimePromise = null;
 const maxDurationSeconds = parseInt(process.env.MAX_DURATION_SECONDS || "7200", 10);
 const jobTtlMs = 30 * 60 * 1000;
 const maxActiveJobs = 2;
@@ -38,21 +46,49 @@ const isValidYoutubeUrl = (value) => {
     }
 };
 
-const runYtDlp = (args) => new Promise((resolve, reject) => {
-    const processHandle = spawn(ytDlpCommand, args);
+const probeCandidate = (candidate) => new Promise((resolve) => {
+    const processHandle = spawn(candidate.command, [...candidate.args, "--version"]);
     let stdout = "";
-    let stderr = "";
     processHandle.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
-    processHandle.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
-    processHandle.on("error", reject);
+    processHandle.on("error", () => resolve(null));
     processHandle.on("close", (code) => {
-        if (code === 0) resolve(stdout);
-        else reject(new Error(stderr.trim().split("\n").pop() || "yt-dlp error"));
+        resolve(code === 0 ? { runtime: candidate, version: stdout.trim() } : null);
     });
 });
 
+const resolveYtDlp = () => {
+    if (!ytDlpRuntimePromise) {
+        ytDlpRuntimePromise = (async () => {
+            for (const candidate of ytDlpCandidates) {
+                const found = await probeCandidate(candidate);
+                if (found) return found;
+            }
+            const error = new Error("yt-dlp not found");
+            error.code = "ENOENT";
+            throw error;
+        })();
+    }
+    return ytDlpRuntimePromise;
+};
+
+const runYtDlp = async (args) => {
+    const { runtime } = await resolveYtDlp();
+    return new Promise((resolve, reject) => {
+        const processHandle = spawn(runtime.command, [...runtime.args, ...args]);
+        let stdout = "";
+        let stderr = "";
+        processHandle.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+        processHandle.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+        processHandle.on("error", reject);
+        processHandle.on("close", (code) => {
+            if (code === 0) resolve(stdout);
+            else reject(new Error(stderr.trim().split("\n").pop() || "yt-dlp error"));
+        });
+    });
+};
+
 const describeError = (error) => {
-    if (error && error.code === "ENOENT") return "Brak yt-dlp. Zainstaluj yt-dlp i upewnij się, że jest dostępny w PATH, a potem uruchom aplikację ponownie.";
+    if (error && error.code === "ENOENT") return "Brak yt-dlp. Zainstaluj yt-dlp, np. poleceniem pip install yt-dlp, a potem uruchom aplikację ponownie.";
     const detail = String((error && error.message) || "").replace(/^ERROR:\s*/, "").trim().slice(0, 200);
     return detail ? `Nie udało się pobrać informacji o filmie: ${detail}` : "Nie udało się pobrać informacji o filmie.";
 };
@@ -89,7 +125,7 @@ const startNextJobs = () => {
     }
 };
 
-const runJob = (job) => {
+const runJob = async (job) => {
     activeJobs += 1;
     job.status = "downloading";
     const jobDir = path.join(downloadsDir, job.id);
@@ -104,7 +140,17 @@ const runJob = (job) => {
         args.push("-f", `bv*[height<=${height}]+ba/b[height<=${height}]/b`, "--merge-output-format", "mp4");
     }
     args.push(job.url);
-    const processHandle = spawn(ytDlpCommand, args);
+    let runtime;
+    try {
+        ({ runtime } = await resolveYtDlp());
+    } catch (error) {
+        job.status = "error";
+        job.error = describeError(error);
+        activeJobs -= 1;
+        startNextJobs();
+        return;
+    }
+    const processHandle = spawn(runtime.command, [...runtime.args, ...args]);
     job.processHandle = processHandle;
     const handleLine = (line) => {
         const percentMatch = line.match(/(\d+(?:\.\d+)?)%/);
@@ -162,8 +208,8 @@ app.post("/api/ytdownloader/info", async (req, res) => {
 
 app.get("/api/ytdownloader/health", async (req, res) => {
     try {
-        const version = await runYtDlp(["--version"]);
-        res.json({ ok: true, ytDlp: version.trim() });
+        const { runtime, version } = await resolveYtDlp();
+        res.json({ ok: true, ytDlp: version, command: [runtime.command, ...runtime.args].join(" ") });
     } catch (error) {
         res.status(503).json({ ok: false, error: describeError(error) });
     }
@@ -228,8 +274,8 @@ setInterval(() => {
 app.listen(port, async () => {
     console.log(`yt-downlander listening on port ${port}`);
     try {
-        const version = await runYtDlp(["--version"]);
-        console.log(`yt-dlp ${version.trim()}`);
+        const { runtime, version } = await resolveYtDlp();
+        console.log(`yt-dlp ${version} (${[runtime.command, ...runtime.args].join(" ")})`);
     } catch (error) {
         console.error(describeError(error));
     }
