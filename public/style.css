@@ -1,0 +1,87 @@
+:root {
+    color-scheme: light dark;
+    --bg: #f4f4f5;
+    --surface: #ffffff;
+    --text: #18181b;
+    --muted: #63636b;
+    --border: #d9d9de;
+    --accent: #dc2626;
+    --accent-text: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #131316;
+        --surface: #1d1d21;
+        --text: #f4f4f5;
+        --muted: #a1a1aa;
+        --border: #333338;
+    }
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+}
+.container {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 32px 16px 48px;
+}
+h1 { margin: 0 0 4px; font-size: 32px; }
+h2 { margin: 0 0 6px; font-size: 18px; overflow-wrap: anywhere; }
+.subtitle { margin: 0 0 20px; color: var(--muted); }
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+label { display: block; font-weight: 600; margin-bottom: 8px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row input { flex: 1 1 260px; }
+input, select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 15px;
+}
+.field { flex: 1 1 200px; }
+button, .button {
+    display: inline-block;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    text-align: center;
+}
+button:disabled { opacity: 0.6; cursor: wait; }
+.info { display: flex; gap: 14px; margin-bottom: 14px; }
+.info img { width: 160px; max-width: 40%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+.muted { color: var(--muted); margin: 0; }
+.error { color: var(--accent); margin: 10px 0 0; }
+.progress {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+    margin: 12px 0;
+}
+#progressBar { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s; }
+#downloadButton, #fileLink { margin-top: 14px; }
+@media (max-width: 520px) {
+    .info { flex-direction: column; }
+    .info img { width: 100%; max-width: 100%; }
+    .row button { width: 100%; }
+    #downloadButton { width: 100%; }
+}
