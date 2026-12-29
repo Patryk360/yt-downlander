@@ -18,6 +18,7 @@
     }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
     margin: 0;
     font-family: system-ui, sans-serif;
@@ -79,6 +80,22 @@ button:disabled { opacity: 0.6; cursor: wait; }
 }
 #progressBar { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s; }
 #downloadButton, #fileLink { margin-top: 14px; }
+.result {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    margin-top: 10px;
+    padding: 10px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    text-align: left;
+}
+.result img { width: 120px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
+.result .resultTitle { font-weight: 600; overflow-wrap: anywhere; }
+.result .muted { font-size: 13px; }
 @media (max-width: 520px) {
     .info { flex-direction: column; }
     .info img { width: 100%; max-width: 100%; }

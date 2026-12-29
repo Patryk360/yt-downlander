@@ -2,7 +2,7 @@
 
 Panel internetowy do pobierania filmów i muzyki z YouTube.
 
-Wklejasz link, wybierasz wideo MP4 (jakość najlepsza albo konkretna rozdzielczość) lub muzykę MP3, a gotowy plik pobierasz ze strony. Pobieranie działa przez yt-dlp, łączenie obrazu z dźwiękiem robi ffmpeg.
+Wklejasz link albo szukasz filmu po nazwie, wybierasz wideo MP4 (jakość najlepsza albo konkretna rozdzielczość) lub muzykę MP3, a gotowy plik pobierasz ze strony. Pobieranie działa przez yt-dlp, łączenie obrazu z dźwiękiem robi ffmpeg.
 
 ## Wymagania
 

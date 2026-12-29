@@ -19,6 +19,15 @@
         </div>
         <p id="errorText" class="error" hidden></p>
     </form>
+    <form id="searchForm" class="card">
+        <label for="searchInput">Szukaj po nazwie</label>
+        <div class="row">
+            <input id="searchInput" type="text" placeholder="np. Coldplay Paradise" maxlength="100">
+            <button id="searchButton" type="submit">Szukaj</button>
+        </div>
+        <p id="searchError" class="error" hidden></p>
+        <div id="searchResults"></div>
+    </form>
     <section id="infoCard" class="card" hidden>
         <div class="info">
             <img id="thumbnail" alt="">
