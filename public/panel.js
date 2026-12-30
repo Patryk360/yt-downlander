@@ -23,6 +23,23 @@ const jobStatus = document.getElementById("jobStatus");
 const progressBar = document.getElementById("progressBar");
 const fileLink = document.getElementById("fileLink");
 const jobError = document.getElementById("jobError");
+const accessForm = document.getElementById("accessForm");
+const accessInput = document.getElementById("accessInput");
+const accessButton = document.getElementById("accessButton");
+const accessError = document.getElementById("accessError");
+const playlistCard = document.getElementById("playlistCard");
+const playlistTitle = document.getElementById("playlistTitle");
+const playlistMeta = document.getElementById("playlistMeta");
+const playlistItems = document.getElementById("playlistItems");
+const playlistTypeSelect = document.getElementById("playlistTypeSelect");
+const playlistQualityField = document.getElementById("playlistQualityField");
+const playlistQualitySelect = document.getElementById("playlistQualitySelect");
+const playlistDownloadButton = document.getElementById("playlistDownloadButton");
+const playlistError = document.getElementById("playlistError");
+const jobsCard = document.getElementById("jobsCard");
+const jobsList = document.getElementById("jobsList");
+
+let jobsTimer = null;
 
 const statusLabels = {
     queued: "W kolejce",
@@ -55,18 +72,197 @@ const postJson = async (path, body) => {
         body: JSON.stringify(body)
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 401 && data.accessRequired) {
+        accessForm.hidden = false;
+        accessInput.focus();
+        throw new Error("Ta strona wymaga kodu dostępu.");
+    }
     if (!response.ok) throw new Error(data.error || "Coś poszło nie tak.");
     return data;
+};
+
+const checkAccess = async () => {
+    try {
+        const response = await fetch("/api/ytdownloader/access");
+        const data = await response.json();
+        if (data.required && !data.authorized) {
+            accessForm.hidden = false;
+        } else {
+            accessForm.hidden = true;
+            refreshJobs();
+        }
+    } catch {
+    }
+};
+
+accessForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    accessError.hidden = true;
+    accessButton.disabled = true;
+    try {
+        const response = await fetch("/api/ytdownloader/auth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: accessInput.value })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Błędny kod dostępu.");
+        accessInput.value = "";
+        accessForm.hidden = true;
+        refreshJobs();
+    } catch (error) {
+        accessError.textContent = error.message;
+        accessError.hidden = false;
+    } finally {
+        accessButton.disabled = false;
+    }
+});
+
+const renderJobs = (list) => {
+    jobsList.innerHTML = "";
+    jobsCard.hidden = list.length === 0;
+    let anyActive = false;
+    list.forEach((job) => {
+        if (job.status === "queued" || job.status === "downloading" || job.status === "processing") anyActive = true;
+        const item = document.createElement("div");
+        item.className = "jobItem";
+        const title = document.createElement("span");
+        title.className = "jobItemTitle";
+        title.textContent = job.title || "Zadanie";
+        const meta = document.createElement("span");
+        meta.className = "muted";
+        meta.textContent = `${job.type === "audio" ? "MP3" : "MP4"} • ${statusLabels[job.status] || job.status} • ${job.progress}%`;
+        item.appendChild(title);
+        item.appendChild(document.createElement("br"));
+        item.appendChild(meta);
+        if (job.status === "done") {
+            const link = document.createElement("a");
+            link.className = "button jobDownload";
+            link.href = `/api/ytdownloader/${job.id}/download`;
+            link.textContent = "Pobierz plik";
+            item.appendChild(document.createElement("br"));
+            item.appendChild(link);
+        }
+        if (job.status === "error" && job.error) {
+            const errorLine = document.createElement("span");
+            errorLine.className = "error";
+            errorLine.textContent = job.error;
+            item.appendChild(document.createElement("br"));
+            item.appendChild(errorLine);
+        }
+        jobsList.appendChild(item);
+    });
+    clearTimeout(jobsTimer);
+    if (anyActive) jobsTimer = setTimeout(refreshJobs, 3000);
+};
+
+const refreshJobs = async () => {
+    try {
+        const response = await fetch("/api/ytdownloader/jobs");
+        if (!response.ok) return;
+        const data = await response.json();
+        renderJobs(data.jobs || []);
+    } catch {
+    }
 };
 
 const syncQualityVisibility = () => {
     qualityField.hidden = typeSelect.value === "audio";
 };
 
+const isPlaylistUrl = (value) => {
+    try {
+        const parsed = new URL(value);
+        return parsed.searchParams.has("list") && (parsed.pathname === "/playlist" || !parsed.searchParams.get("v"));
+    } catch {
+        return false;
+    }
+};
+
+let playlistEntries = [];
+
+const loadPlaylist = async () => {
+    playlistError.hidden = true;
+    playlistCard.hidden = true;
+    checkButton.disabled = true;
+    checkButton.textContent = "Sprawdzanie...";
+    try {
+        const data = await postJson("/api/ytdownloader/playlist", { url: urlInput.value.trim() });
+        playlistEntries = data.entries || [];
+        playlistTitle.textContent = data.title;
+        playlistMeta.textContent = `Filmów na liście: ${playlistEntries.length} (maks. 50)`;
+        playlistItems.innerHTML = "";
+        playlistEntries.forEach((entry, index) => {
+            const label = document.createElement("label");
+            label.className = "playlistItem";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = true;
+            checkbox.dataset.index = String(index);
+            const text = document.createElement("span");
+            text.textContent = `${entry.title} • ${formatDuration(entry.duration)}`;
+            label.appendChild(checkbox);
+            label.appendChild(text);
+            playlistItems.appendChild(label);
+        });
+        playlistCard.hidden = false;
+        playlistCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (error) {
+        showError(error.message);
+    } finally {
+        checkButton.disabled = false;
+        checkButton.textContent = "Sprawdź";
+    }
+};
+
+playlistTypeSelect.addEventListener("change", () => {
+    playlistQualityField.hidden = playlistTypeSelect.value === "audio";
+});
+
+playlistDownloadButton.addEventListener("click", async () => {
+    const selected = [...playlistItems.querySelectorAll("input[type=checkbox]:checked")].map((box) => playlistEntries[Number(box.dataset.index)]).filter(Boolean);
+    if (!selected.length) {
+        playlistError.textContent = "Zaznacz przynajmniej jeden film.";
+        playlistError.hidden = false;
+        return;
+    }
+    playlistError.hidden = true;
+    playlistDownloadButton.disabled = true;
+    playlistDownloadButton.textContent = "Dodawanie...";
+    let added = 0;
+    try {
+        for (const entry of selected) {
+            await postJson("/api/ytdownloader", {
+                url: entry.url,
+                type: playlistTypeSelect.value,
+                quality: playlistTypeSelect.value === "audio" ? "best" : playlistQualitySelect.value
+            });
+            added += 1;
+        }
+        playlistDownloadButton.textContent = `Dodano ${added} zadań`;
+        refreshJobs();
+        jobsCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (error) {
+        playlistError.textContent = added ? `Dodano ${added} zadań, potem błąd: ${error.message}` : error.message;
+        playlistError.hidden = false;
+        refreshJobs();
+    } finally {
+        setTimeout(() => {
+            playlistDownloadButton.disabled = false;
+            playlistDownloadButton.textContent = "Pobierz zaznaczone";
+        }, 1500);
+    }
+});
+
 const checkUrl = async () => {
     showError("");
     infoCard.hidden = true;
     jobCard.hidden = true;
+    playlistCard.hidden = true;
+    if (isPlaylistUrl(urlInput.value.trim())) {
+        await loadPlaylist();
+        return;
+    }
     checkButton.disabled = true;
     checkButton.textContent = "Sprawdzanie...";
     try {
@@ -195,6 +391,7 @@ downloadButton.addEventListener("click", async () => {
         jobStatus.textContent = `${statusLabels[job.status] || job.status} • 0%`;
         jobCard.hidden = false;
         jobCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        refreshJobs();
         clearInterval(pollTimer);
         pollTimer = setInterval(() => pollJob(job.id), 1000);
         pollJob(job.id);
@@ -208,3 +405,5 @@ downloadButton.addEventListener("click", async () => {
         downloadButton.textContent = "Pobierz";
     }
 });
+
+checkAccess();

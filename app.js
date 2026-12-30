@@ -20,6 +20,7 @@ const ytDlpCandidates = process.env.YTDLP_PATH
     ];
 let ytDlpRuntimePromise = null;
 const cookiesPath = process.env.YTDLP_COOKIES_PATH || path.join(__dirname, "cookies.txt");
+const accessCode = process.env.ACCESS_CODE || "";
 const cookiesArgs = () => (fs.existsSync(cookiesPath) ? ["--cookies", cookiesPath] : []);
 const maxDurationSeconds = parseInt(process.env.MAX_DURATION_SECONDS || "7200", 10);
 const jobTtlMs = 30 * 60 * 1000;
@@ -33,6 +34,27 @@ fs.mkdirSync(downloadsDir, { recursive: true });
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
+
+const parseCookies = (req) => {
+    const cookies = {};
+    String(req.headers.cookie || "").split(";").forEach((part) => {
+        const index = part.indexOf("=");
+        if (index > 0) cookies[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+    });
+    return cookies;
+};
+
+const isAuthorized = (req) => {
+    if (!accessCode) return true;
+    if (req.headers["x-access-code"] === accessCode) return true;
+    return parseCookies(req).ytd_access === accessCode;
+};
+
+app.use("/api/ytdownloader", (req, res, next) => {
+    if (req.path === "/health" || req.path === "/auth" || req.path === "/access") return next();
+    if (!isAuthorized(req)) return res.status(401).json({ error: "Podaj kod dostępu.", accessRequired: true });
+    next();
+});
 
 const sanitizeFileName = (name) => {
     const cleaned = String(name || "video").replace(/[<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
@@ -113,6 +135,7 @@ const fetchInfo = async (url) => {
 
 const publicJob = (job) => ({
     id: job.id,
+    createdAt: job.createdAt,
     status: job.status,
     progress: Math.round(job.progress * 10) / 10,
     title: job.title,
@@ -199,6 +222,18 @@ const runJob = async (job) => {
     });
 };
 
+app.get("/api/ytdownloader/access", (req, res) => {
+    res.json({ required: Boolean(accessCode), authorized: isAuthorized(req) });
+});
+
+app.post("/api/ytdownloader/auth", (req, res) => {
+    if (!accessCode) return res.json({ ok: true, required: false });
+    const code = String((req.body || {}).code || "");
+    if (code !== accessCode) return res.status(401).json({ error: "Błędny kod dostępu." });
+    res.setHeader("Set-Cookie", `ytd_access=${encodeURIComponent(accessCode)}; Path=/; Max-Age=${30 * 24 * 3600}; HttpOnly; SameSite=Lax`);
+    res.json({ ok: true, required: true });
+});
+
 app.post("/api/ytdownloader/info", async (req, res) => {
     const url = String((req.body || {}).url || "").trim();
     if (!isValidYoutubeUrl(url)) return res.status(400).json({ error: "Podaj poprawny link z YouTube." });
@@ -229,6 +264,27 @@ app.post("/api/ytdownloader/search", async (req, res) => {
         if (error && error.code === "ENOENT") return res.status(502).json({ error: describeError(error) });
         const detail = errorDetail(error);
         res.status(502).json({ error: detail ? `Nie udało się wyszukać: ${detail}` : "Nie udało się wyszukać." });
+    }
+});
+
+app.post("/api/ytdownloader/playlist", async (req, res) => {
+    const url = String((req.body || {}).url || "").trim();
+    if (!isValidYoutubeUrl(url)) return res.status(400).json({ error: "Podaj poprawny link z YouTube." });
+    try {
+        const raw = await runYtDlp(["--no-warnings", ...cookiesArgs(), "--flat-playlist", "--playlist-end", "50", "-J", url]);
+        const data = JSON.parse(raw);
+        if (!Array.isArray(data.entries)) return res.status(400).json({ error: "Ten link nie prowadzi do playlisty." });
+        const entries = data.entries.filter((entry) => entry && entry.id).map((entry) => ({
+            id: entry.id,
+            title: entry.title || "video",
+            duration: entry.duration || 0,
+            url: `https://www.youtube.com/watch?v=${entry.id}`
+        }));
+        res.json({ title: data.title || "Playlista", entries });
+    } catch (error) {
+        if (error && error.code === "ENOENT") return res.status(502).json({ error: describeError(error) });
+        const detail = errorDetail(error);
+        res.status(502).json({ error: detail ? `Nie udało się pobrać playlisty: ${detail}` : "Nie udało się pobrać playlisty." });
     }
 });
 
@@ -267,6 +323,11 @@ app.post("/api/ytdownloader", async (req, res) => {
     } catch (error) {
         res.status(502).json({ error: describeError(error) });
     }
+});
+
+app.get("/api/ytdownloader/jobs", (req, res) => {
+    const list = [...jobs.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 20).map(publicJob);
+    res.json({ jobs: list });
 });
 
 app.get("/api/ytdownloader/:id", (req, res) => {

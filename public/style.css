@@ -102,3 +102,19 @@ button:disabled { opacity: 0.6; cursor: wait; }
     .row button { width: 100%; }
     #downloadButton { width: 100%; }
 }
+.playlistItem {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-weight: 400;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+}
+.playlistItem input { width: auto; margin-top: 3px; }
+#playlistDownloadButton { margin-top: 14px; }
+.jobItem { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.jobItem:last-child { border-bottom: 0; }
+.jobItemTitle { font-weight: 600; overflow-wrap: anywhere; }
+.jobDownload { margin-top: 8px; padding: 6px 14px; font-size: 14px; }
+#accessForm { border-color: var(--accent); }
