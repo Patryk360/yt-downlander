@@ -11,6 +11,14 @@
 <main class="container">
     <h1>YouTube Downloader</h1>
     <p class="subtitle">Pobierz film lub muzykę z YouTube.</p>
+    <form id="accessForm" class="card" hidden>
+        <label for="accessInput">Kod dostępu</label>
+        <div class="row">
+            <input id="accessInput" type="password" placeholder="Kod dostępu do strony" autocomplete="off">
+            <button id="accessButton" type="submit">Odblokuj</button>
+        </div>
+        <p id="accessError" class="error" hidden></p>
+    </form>
     <form id="urlForm" class="card">
         <label for="urlInput">Link do filmu</label>
         <div class="row">
@@ -49,12 +57,40 @@
         </div>
         <button id="downloadButton" type="button">Pobierz</button>
     </section>
+    <section id="playlistCard" class="card" hidden>
+        <h2 id="playlistTitle"></h2>
+        <p id="playlistMeta" class="muted"></p>
+        <div id="playlistItems"></div>
+        <div class="row">
+            <label class="field">Typ
+                <select id="playlistTypeSelect">
+                    <option value="audio">Muzyka MP3</option>
+                    <option value="video">Wideo MP4</option>
+                </select>
+            </label>
+            <label class="field" id="playlistQualityField" hidden>Jakość
+                <select id="playlistQualitySelect">
+                    <option value="best">Najlepsza</option>
+                    <option value="1080">1080p</option>
+                    <option value="720">720p</option>
+                    <option value="480">480p</option>
+                    <option value="360">360p</option>
+                </select>
+            </label>
+        </div>
+        <button id="playlistDownloadButton" type="button">Pobierz zaznaczone</button>
+        <p id="playlistError" class="error" hidden></p>
+    </section>
     <section id="jobCard" class="card" hidden>
         <h2 id="jobTitle"></h2>
         <p id="jobStatus" class="muted"></p>
         <div class="progress"><div id="progressBar"></div></div>
         <a id="fileLink" class="button" hidden>Pobierz plik</a>
         <p id="jobError" class="error" hidden></p>
+    </section>
+    <section id="jobsCard" class="card" hidden>
+        <h2>Ostatnie zadania</h2>
+        <div id="jobsList"></div>
     </section>
 </main>
 <script src="/panel.js"></script>

@@ -35,3 +35,9 @@ Panel działa pod adresem http://localhost:3000 — ta sama strona jest też pod
 - `MAX_DURATION_SECONDS` — maksymalny czas filmu (domyślnie 7200, czyli 2 godziny)
 
 Pobrane pliki są usuwane po 30 minutach. Jednocześnie działają maksymalnie 2 pobierania, reszta czeka w kolejce.
+
+## Nowości 0.5.0
+
+- **Playlisty:** wklej link do playlisty YouTube, zaznacz filmy i pobierz je hurtem jako MP3 albo MP4 (maks. 50 pozycji).
+- **Lista zadań:** sekcja „Ostatnie zadania" pokazuje status i postęp wszystkich niedawnych pobrań, także po odświeżeniu strony.
+- **Kod dostępu (opcjonalnie):** ustaw zmienną `ACCESS_CODE`, a panel i API będą wymagały kodu (przeglądarka zapamiętuje go na 30 dni). Bez ustawionej zmiennej strona działa jak wcześniej.
